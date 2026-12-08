@@ -34,10 +34,9 @@ data class PlayerState(
 // Watch playback orchestration — adapted from the phone's PlaybackController.kt. Drops Android
 // Auto entry points, local-library preference, play history, auto-continue radio seeding, and
 // ListenBrainz submission (see the watch playback engine spec). Owns queue/transport/scrobble
-// logic and drives AudioPlayer + WatchNowPlayingNotifier.
+// logic and drives AudioPlayer.
 class WatchPlaybackController(
     private val audioPlayer: AudioPlayer,
-    private val notifier: WatchNowPlayingNotifier,
     private val api: ApiClient,
     private val auth: WatchAuthManager,
     private val prefs: WatchPreferences,
@@ -80,7 +79,6 @@ class WatchPlaybackController(
                 _state.update { it.copy(playbackState = state) }
                 if (state == "playing") startPositionTracking()
                 else if (state == "paused" || state == "stopped") stopPositionTracking()
-                updateNowPlayingNotification()
             }
 
             override fun onTrackChanged(playerId: String, trackId: String, index: Int, previousTrackId: String?, wasNaturalCompletion: Boolean) {
@@ -97,7 +95,6 @@ class WatchPlaybackController(
                     }
                 }
                 _state.update { it.copy(queueIndex = index) }
-                updateNowPlayingNotification()
                 scope.launch { scrobbleCurrent(false) }
                 scope.launch { reportPlaybackCurrent("starting", 0L) }
             }
@@ -130,6 +127,8 @@ class WatchPlaybackController(
                         streamUrl = streamUrlFor(song),
                         trackId = song.id,
                         replayGainDb = if (rgEnabled) (song.replayGainTrack ?: song.replayGainAlbum)?.toFloat() else null,
+                        title = song.title,
+                        artist = song.displayArtist ?: song.artist
                     )
                 }
                 val playerId = audioPlayer.setQueue(tracks, startIndex, _state.value.volume)
@@ -139,7 +138,6 @@ class WatchPlaybackController(
                     queue = songs, queueIndex = actualIndex,
                     playbackState = "loading", currentPosition = 0.0,
                 ) }
-                updateNowPlayingNotification()
                 scrobbleCurrent(false)
                 reportPlaybackCurrent("starting", 0L)
             } catch (_: Exception) { /* credentials unavailable or stream setup failed */ }
@@ -151,7 +149,6 @@ class WatchPlaybackController(
         if (index < 0 || index >= _state.value.queue.size) return
         audioPlayer.skipToIndex(pid, index)
         _state.update { it.copy(queueIndex = index, currentPosition = 0.0) }
-        updateNowPlayingNotification()
     }
 
     // Appends a track to the end of the current queue without interrupting playback. If nothing
@@ -169,6 +166,8 @@ class WatchPlaybackController(
                     streamUrl = streamUrlFor(song),
                     trackId = song.id,
                     replayGainDb = if (rgEnabled) (song.replayGainTrack ?: song.replayGainAlbum)?.toFloat() else null,
+                    title = song.title,
+                    artist = song.displayArtist ?: song.artist
                 ))
                 _state.update { it.copy(queue = it.queue + song) }
             } catch (_: Exception) { /* stream setup failed */ }
@@ -290,10 +289,11 @@ class WatchPlaybackController(
                 targetVolume = s.volume,
                 replayGainDb = if (s.replayGainEnabled) (nextSong.replayGainTrack ?: nextSong.replayGainAlbum)?.toFloat() else null,
                 curve = s.crossfadeCurve,
+                title = nextSong.title,
+                artist = nextSong.displayArtist ?: nextSong.artist
             )
             currentPlayerId = newPid
             _state.update { it.copy(queueIndex = nextIdx, currentPosition = 0.0) }
-            updateNowPlayingNotification()
             scrobbleCurrent(false)
             reportPlaybackCurrent("starting", 0L)
         }
@@ -313,20 +313,8 @@ class WatchPlaybackController(
             "all" -> if (s.queue.isNotEmpty()) playAt(s.queue, 0)
             else -> if (s.hasNext) skipToNext() else {
                 _state.update { it.copy(playbackState = "stopped") }
-                // Keep the notification alive (paused-style, play icon) so it can restart
-                // playback — matches the phone's "keep media controls alive" behavior.
-                updateNowPlayingNotification()
             }
         }
-    }
-
-    private fun updateNowPlayingNotification() {
-        val track = _state.value.currentTrack ?: return
-        notifier.update(
-            title = track.title,
-            artist = track.displayArtist ?: track.artist,
-            isPlaying = _state.value.playbackState == "playing",
-        )
     }
 
     private suspend fun scrobbleCurrent(submission: Boolean) {

@@ -2,7 +2,6 @@ package com.fossisawesome.firmium.wear
 
 import android.app.Application
 import com.fossisawesome.firmium.audio.AudioPlayer
-import com.fossisawesome.firmium.audio.WatchNowPlayingNotifier
 import com.fossisawesome.firmium.audio.WatchPlaybackController
 import com.fossisawesome.firmium.data.api.ApiClient
 import com.fossisawesome.firmium.data.api.WatchAuthManager
@@ -17,9 +16,8 @@ class FirmiumWearApplication : Application() {
     val authManager by lazy { WatchAuthManager(secureStorage) }
     val api by lazy { ApiClient(authManager) }
     val watchPreferences by lazy { WatchPreferences(this) }
-    val notifier by lazy { WatchNowPlayingNotifier(this) }
     val downloadManager by lazy { WatchDownloadManager(this, authManager, watchPreferences) }
     val playbackController by lazy {
-        WatchPlaybackController(AudioPlayer(this), notifier, api, authManager, watchPreferences, downloadManager)
+        WatchPlaybackController(AudioPlayer(this), api, authManager, watchPreferences, downloadManager)
     }
 }

@@ -1,28 +1,48 @@
 package com.fossisawesome.firmium.audio
 
-import android.app.Notification
-import android.app.Service
 import android.content.Intent
-import android.os.IBinder
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.MediaSession
+import androidx.media3.session.MediaSessionService
 
-// Foreground service that keeps the Now Playing notification alive when the watch app is
-// backgrounded. Mirrors the phone's NowPlayingService.
-class WatchNowPlayingService : Service() {
+class WatchNowPlayingService : MediaSessionService() {
+    private var mediaSession: MediaSession? = null
 
-    companion object {
-        const val EXTRA_NOTIFICATION = "notification"
-        @Volatile
-        var pendingNotification: Notification? = null
+    override fun onCreate() {
+        super.onCreate()
+        val player = ExoPlayer.Builder(this)
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(C.USAGE_MEDIA)
+                    .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+                    .build(),
+                /* handleAudioFocus = */ true
+            )
+            .setHandleAudioBecomingNoisy(true)
+            .build()
+
+        mediaSession = MediaSession.Builder(this, player).build()
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        @Suppress("DEPRECATION")
-        val notification = intent?.getParcelableExtra<Notification>(EXTRA_NOTIFICATION)
-            ?: pendingNotification
-            ?: return START_NOT_STICKY
-        startForeground(WATCH_NOTIFICATION_ID, notification)
-        return START_STICKY
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? {
+        return mediaSession
     }
 
-    override fun onBind(intent: Intent?): IBinder? = null
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        val player = mediaSession?.player
+        if (player == null || !player.playWhenReady || player.mediaItemCount == 0) {
+            stopSelf()
+        }
+    }
+
+    override fun onDestroy() {
+        mediaSession?.run {
+            player.release()
+            release()
+            mediaSession = null
+        }
+        super.onDestroy()
+    }
 }
