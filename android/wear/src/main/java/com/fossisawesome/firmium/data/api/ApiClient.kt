@@ -196,19 +196,20 @@ class ApiClient(private val auth: WatchAuthManager) {
 
     // ── Search ─────────────────────────────────────────────────────────────────
 
-    data class SearchResults(val songs: List<Song>, val albums: List<Album>)
+    data class SearchResults(val artists: List<Artist>, val songs: List<Song>, val albums: List<Album>)
 
     suspend fun search(query: String): SearchResults {
         val data = fetch("search3", mapOf(
             "query" to query,
             "albumCount" to "40",
             "songCount" to "100",
-            "artistCount" to "0",
+            "artistCount" to "40",
         ))
         val result = data.getAsJsonObject("searchResult3")
+        val artists = result?.getAsJsonArray("artist")?.map { parseArtist(it.asJsonObject) } ?: emptyList()
         val songs = result?.getAsJsonArray("song")?.map { parseSong(it.asJsonObject) } ?: emptyList()
         val albums = result?.getAsJsonArray("album")?.map { parseAlbum(it.asJsonObject) } ?: emptyList()
-        return SearchResults(songs, albums)
+        return SearchResults(artists, songs, albums)
     }
 
     // ── Playlists ──────────────────────────────────────────────────────────────
