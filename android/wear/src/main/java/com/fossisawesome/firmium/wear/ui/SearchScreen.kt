@@ -65,7 +65,15 @@ fun SearchScreen(app: FirmiumWearApplication, navController: NavController) {
             is UiState.Loading -> item { CircularProgressIndicator() }
             is UiState.Error -> item { Text(state.message) }
             is UiState.Success -> {
-                items(state.data.songs) { song ->
+                items(state.data.artists, key = { "artist_${it.id}" }) { artist ->
+                    Chip(
+                        onClick = { navController.navigate("artist/${artist.id}") },
+                        label = { Text(artist.name, maxLines = 1) },
+                        colors = ChipDefaults.secondaryChipColors(),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                items(state.data.songs, key = { "song_${it.id}" }) { song ->
                     Chip(
                         onClick = {
                             app.playbackController.playAt(state.data.songs, state.data.songs.indexOf(song))
@@ -77,7 +85,7 @@ fun SearchScreen(app: FirmiumWearApplication, navController: NavController) {
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                items(state.data.albums) { album ->
+                items(state.data.albums, key = { "album_${it.id}" }) { album ->
                     Chip(
                         onClick = { navController.navigate("album/${album.id}") },
                         label = { Text(album.name, maxLines = 1) },
